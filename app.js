@@ -35,7 +35,8 @@ function makeDeck(o){
 const DECKS = {
   n3: makeDeck({id:"n3", tab:"N3 語彙", heading:"N3 語彙", sub:"Daily deck", unit:"words", ls:"n3deck-v1", doc:"n3", ruby:true,
     legacy: window.N3_LEGACY_V1_KEYS || [],
-    cards: (window.N3_WORDS||[]).map(w=>({w:w[0], r:w[1], m:w[2]}))}),
+    cards: (window.N3_WORDS||[]).map(w=>{ const e=(window.N3_EXAMPLES||{})[w[0]+"|"+(w[1]||"")];
+      return {w:w[0], r:w[1], m:w[2], ex:e?e[0]:"", exEn:e?e[1]:""}; })}),
   biz: makeDeck({id:"biz", tab:"ビジネス敬語", heading:"ビジネス日本語", sub:"Keigo & business", unit:"cards", ls:"bizdeck-v1", doc:"biz",
     cards: interleave(window.BIZ_CARDS||[]), quiz: window.BIZ_QUIZ||[], guide: window.BIZ_GUIDE||"",
     quizTitle:"Keigo quiz", quizIntro:"Practise choosing the right keigo, putting business sentences together, and writing your own.", guideName:"keigo guide"}),

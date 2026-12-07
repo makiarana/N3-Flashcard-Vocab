@@ -2,7 +2,7 @@
 
 A daily study site with three sections:
 
-- **N3 語彙**: flashcards for all 2,140 JLPT N3 words.
+- **N3 語彙**: flashcards for all 2,140 JLPT N3 words, each with an example sentence.
 - **ビジネス敬語**: business Japanese for working with recruiters and companies in Japan. It has 293 flashcards (keigo verbs, job hunting, meetings and projects, sales and money, company roles, office life, and email, phone, interview and formal phrases), a quiz with 87 questions, and a keigo guide.
 - **投資・金融**: investments and private markets terminology for talking about your background with recruiters. It has 146 flashcards (fund basics, investors, secondaries and co-investment, venture deals, valuation, performance and reporting, markets and quant, career talk), a quiz with 48 questions, and a guide to describing your experience in Japanese.
 
@@ -18,6 +18,7 @@ Sign in with Google and your progress saves online, so it follows you to any dev
 | `style.css` | Look and layout |
 | `app.js` | Flashcards, quiz, scheduling, saving and syncing |
 | `words.js` | The 2,140 N3 words |
+| `n3-examples.js` | An example sentence for each N3 word |
 | `biz-cards.js` | Business Japanese flashcards |
 | `biz-quiz.js` | Business Japanese quiz questions |
 | `biz-guide.js` | The keigo guide (Guide tab) |
