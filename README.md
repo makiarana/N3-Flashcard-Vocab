@@ -110,6 +110,10 @@ Progress is tracked by each word and its reading, not by its position in `words.
 
 Browsers keep copies of the site's files, so an update can take a while to show up. Each file in `index.html` has a version tag like `app.js?v=20261109`. When you change any file, also change that number in `index.html` (for example to today's date) and upload `index.html` too. Browsers then fetch the new files straight away.
 
+## Testing mastered cards
+
+Each flashcard section has a **Test your mastered cards** panel on its start screen. **Test 20** checks 20 mastered cards and **Test all** checks every one. Cards you've gone longest without testing come first, so repeated tests work through the whole set. If you don't know a card, it loses its mastered status and goes back into your normal reviews. If you know it, its schedule stays the same. Undo works here too.
+
 ## Keyboard shortcuts
 
 Flashcards: `Space` shows the answer · `1` didn't know · `2` knew it · `3` easy

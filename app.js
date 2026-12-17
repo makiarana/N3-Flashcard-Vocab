@@ -47,7 +47,7 @@ const DECKS = {
 const DECK_IDS = Object.keys(DECKS);
 let D = DECKS.n3, mode = "cards";          // mode: cards | quiz | guide
 
-function fresh(){ return {v:2, cards:{}, quiz:{}, dir:"jp", qFilter:"mix", streak:0, lastDay:null, doneDay:null, todayCount:0, qToday:0, sessions:0}; }
+function fresh(){ return {v:2, cards:{}, quiz:{}, mcheck:{}, dir:"jp", qFilter:"mix", streak:0, lastDay:null, doneDay:null, todayCount:0, qToday:0, sessions:0}; }
 const okRec = v => Array.isArray(v) && v.length===4 && v.every(n=>Number.isFinite(n));
 
 // Accepts anything saved by any version: N3 progress from the first version used list
@@ -64,7 +64,9 @@ function migrate(deck, st){
   }
   const quiz = {}, qs = (st.quiz && typeof st.quiz==="object") ? st.quiz : {};
   for(const k in qs) if(okRec(qs[k])) quiz[k] = qs[k].slice();
-  st.cards = cards; st.quiz = quiz; st.v = 2;
+  const mc = {}, mcs = (st.mcheck && typeof st.mcheck==="object") ? st.mcheck : {};
+  for(const k in mcs) if(Number.isFinite(mcs[k])) mc[k] = mcs[k];
+  st.cards = cards; st.quiz = quiz; st.mcheck = mc; st.v = 2;
   return st;
 }
 function mergeRecs(a, b){
@@ -76,6 +78,8 @@ function mergeState(a, b){ // keep whichever record has more reviews for each ca
   const out = Object.assign(fresh(), a);
   out.cards = mergeRecs(a.cards||{}, b.cards||{});
   out.quiz = mergeRecs(a.quiz||{}, b.quiz||{});
+  out.mcheck = Object.assign({}, a.mcheck||{});
+  for(const k in (b.mcheck||{})) out.mcheck[k] = Math.max(out.mcheck[k]||0, b.mcheck[k]);
   if((b.doneDay||0)>(a.doneDay||0)){ out.doneDay=b.doneDay; out.streak=b.streak; }
   if(b.lastDay===a.lastDay){ out.todayCount=Math.max(a.todayCount||0,b.todayCount||0); out.qToday=Math.max(a.qToday||0,b.qToday||0); }
   else if((b.lastDay||0)>(a.lastDay||0)){ out.lastDay=b.lastDay; out.todayCount=b.todayCount||0; out.qToday=b.qToday||0; }
@@ -232,6 +236,12 @@ function buildSession(){
   for(let i=0; ids.length<SESSION && i<D.cards.length; i++) if(!S.cards[D.keys[i]]) ids.push(i);
   return shuffle(ids);
 }
+function masteredIds(){
+  const S=D.S, mc=S.mcheck||{}, ids=[];
+  for(const k in S.cards){ if(D.index.has(k) && S.cards[k][0]>=MASTER_BOX) ids.push(D.index.get(k)); }
+  // tested longest ago (or never) first, so repeated tests work through every mastered card
+  return shuffle(ids).sort((a,b)=>(mc[D.keys[a]]||0)-(mc[D.keys[b]]||0));
+}
 function rate(id, grade){ // 0 again, 1 good, 2 easy
   const t=today(), key=D.keys[id], S=D.S; const c=S.cards[key] || [0,t,0,0];
   if(grade===0){ c[0]=0; c[1]=t; c[2]++; }
@@ -335,8 +345,9 @@ function renderHome(summary){
   let top="";
   if(summary){
     const missed=summary.missed.map(i=>`<span lang="ja" title="${esc(D.cards[i].m)}">${esc(D.cards[i].w)}</span>`).join("");
-    top = `<div class="done"><div class="stamp">済</div><div><h2>Session done — ${summary.ok} of ${summary.n} on the first try</h2>
-      <div class="plan">${summary.missed.length? "These come back in your next session:" : "Clean run. Nothing carried over."}</div></div></div>
+    const mt = summary.mode==="mastered";
+    top = `<div class="done"><div class="stamp">済</div><div><h2>${mt?`Mastered check — ${summary.ok} of ${summary.n} still remembered`:`Session done — ${summary.ok} of ${summary.n} on the first try`}</h2>
+      <div class="plan">${summary.missed.length? (mt?"These have gone back into your reviews:":"These come back in your next session:") : (mt?"All still solid.":"Clean run. Nothing carried over.")}</div></div></div>
       ${summary.missed.length?`<div class="miss">${missed}</div>`:""}`;
   } else {
     top = `<h2>${c.seen? "Today's session" : "Start your first session"}</h2>`;
@@ -351,16 +362,25 @@ function renderHome(summary){
         <button id="d-en" aria-pressed="${S.dir==="en"}">English → 日本語</button>
       </div>
     </div>
+    ${masteredHTML()}
     ${D.quiz.length && !summary ? `<p class="plan">Want to practise using these? Try the <a href="#${D.id}-quiz">quiz</a> or read the <a href="#${D.id}-guide">${esc(D.guideName||"guide")}</a>.</p>` : ""}
     ${backupHTML()}
     <div class="row" id="resetRow"><button class="ghost" id="reset">Reset flashcard progress</button></div>
   </div>`;
   wireBackup(()=>renderHome(summary));
   document.getElementById("go").onclick=start;
+  document.querySelectorAll("[data-mtest]").forEach(b=>b.onclick=()=>startMastered(b.dataset.mtest==="all"?Infinity:SESSION));
   if(document.getElementById("undoLast")) document.getElementById("undoLast").onclick=undoFromSummary;
   document.getElementById("d-jp").onclick=()=>{S.dir="jp";save();renderHome(summary);};
   document.getElementById("d-en").onclick=()=>{S.dir="en";save();renderHome(summary);};
   wireReset("Erase every flashcard review in this section and start from zero?", ()=>{ D.S.cards={}; }, ()=>renderHome(summary));
+}
+function masteredHTML(){
+  const n=counts().m;
+  if(!n) return `<div class="mtest"><h3>Test your mastered cards</h3><p class="mnote">Cards you've reviewed enough to be on a 30-day gap or longer show up here. You haven't mastered any yet.</p></div>`;
+  return `<div class="mtest"><h3>Test your mastered cards</h3>
+    <p class="mnote">Check that the <b>${n}</b> ${D.unit} you've mastered have stuck. Any you don't know go back into your reviews; the rest keep their schedule. Cards you've gone longest without testing come first.</p>
+    <div class="row"><button data-mtest="20">Test ${Math.min(n,SESSION)}</button>${n>SESSION?`<button data-mtest="all">Test all ${n}</button>`:""}</div></div>`;
 }
 function wireReset(question, doReset, back){
   document.getElementById("reset").onclick=()=>{
@@ -375,6 +395,12 @@ function wireReset(question, doReset, back){
 function start(){
   const q=buildSession(); if(!q.length) return;
   session={queue:q, pos:0, revealed:false, results:{}, n:q.length, history:[]};
+  lastFinished=null;
+  render();
+}
+function startMastered(limit){
+  const q=masteredIds().slice(0, limit); if(!q.length) return;
+  session={queue:shuffle(q), pos:0, revealed:false, results:{}, n:q.length, history:[], mode:"mastered"};
   lastFinished=null;
   render();
 }
@@ -401,21 +427,22 @@ function renderCard(){
     front=`<div class="prompt-en">${esc(c.m)}</div>`;
     if(s.revealed) back=`<div class="back"><div class="word${sizeClass(c.w)} small" lang="ja">${wordHTML(c, useRuby)}</div>${!useRuby && c.r?`<div class="reading" lang="ja">${esc(c.r)}</div>`:""}${extrasHTML(c)}</div>`;
   }
-  const tag = retry? `<span class="tag again">Retry</span>` : isNew? `<span class="tag">New</span>` : (rec[0]===0?`<span class="tag again">Missed before</span>`:`<span class="tag">Review</span>`);
+  const mtest = s.mode==="mastered";
+  const tag = retry? `<span class="tag again">Retry</span>` : mtest? `<span class="tag">Mastered check</span>` : isNew? `<span class="tag">New</span>` : (rec[0]===0?`<span class="tag again">Missed before</span>`:`<span class="tag">Review</span>`);
   const cat = c.cat ? `<span class="tag right">${esc(c.cat)}</span>` : "";
   const box = rec?rec[0]:0;
   const gi = Math.min(INTERVALS.length-1,box+1), ei=Math.min(INTERVALS.length-1,box+2);
   const fmt=d=> d>=30? Math.round(d/30)+"mo" : d+"d";
   view.innerHTML = `<div class="sess">
-    <div class="sbar"><span>${Math.min(s.pos+1,s.n)}/${s.n}${retry?" +retry":""}</span><div class="dots">${dots}</div>
+    <div class="sbar"><span>${mtest?"Check ":""}${Math.min(s.pos+1,s.n)}/${s.n}${retry?" +retry":""}</span><div class="dots">${dots}</div>
       <button class="ghost" id="undo" title="Undo your last answer (Z)" ${s.history.length?"":"disabled"}>↶ Undo</button>
       <button class="ghost" id="quit" title="End session">End</button></div>
     <div class="card${s.revealed?" revealed":""}" id="card" tabindex="0" role="button" aria-label="${s.revealed?"Card answer":"Reveal answer"}">${tag}${cat}${front}${back}
       ${s.revealed?"":`<div class="hint">Tap or press space to reveal</div>`}</div>
     <div class="btns">${s.revealed?
-      `<button class="again" id="b0">Didn't know<small>again</small></button>
-       <button class="good" id="b1">Knew it<small>${retry?"today":fmt(INTERVALS[gi])}</small></button>
-       <button id="b2">Easy<small>${retry?"today":fmt(INTERVALS[ei])}</small></button>`
+      `<button class="again" id="b0">Didn't know<small>${mtest&&!retry?"back to reviews":"again"}</small></button>
+       <button class="good" id="b1">Knew it<small>${retry?"today":mtest?"stays mastered":fmt(INTERVALS[gi])}</small></button>
+       <button id="b2">Easy<small>${retry?"today":mtest?"stays mastered":fmt(INTERVALS[ei])}</small></button>`
       :`<button class="primary" id="flip" style="grid-column:1/-1">Show answer</button>`}</div>
     <div class="keys"><kbd>Space</kbd> reveal · <kbd>1</kbd> didn't know · <kbd>2</kbd> knew it · <kbd>3</kbd> easy · <kbd>Z</kbd> undo</div>
   </div>`;
@@ -428,10 +455,13 @@ function renderCard(){
 function flip(){ session.revealed=true; renderCard(); }
 function answer(g){
   const s=session, id=s.queue[s.pos], retry=s.pos>=s.n, S=D.S, key=D.keys[id];
+  S.mcheck = S.mcheck || {};
   s.history.push({pos:s.pos, key, rec:S.cards[key]?S.cards[key].slice():null, todayCount:S.todayCount, lastDay:S.lastDay,
-    hadResult: id in s.results, result:s.results[id], qlen:s.queue.length});
+    hadResult: id in s.results, result:s.results[id], qlen:s.queue.length, mcheck: key in S.mcheck ? S.mcheck[key] : null});
   if(!retry){
-    rate(id,g); rollDay(); D.S.todayCount++;
+    if(s.mode==="mastered"){ S.mcheck[key]=today(); if(g===0) rate(id,0); } // a pass leaves the schedule alone
+    else rate(id,g);
+    rollDay(); D.S.todayCount++;
     s.results[id]= g>0;
     if(g===0) s.queue.push(id); // once more at the end of this session
     save();
@@ -443,6 +473,7 @@ function undo(){
   const s=session; if(!s || !s.history.length) return;
   const h=s.history.pop(), S=D.S;
   if(h.rec) S.cards[h.key]=h.rec; else delete S.cards[h.key];
+  if(S.mcheck){ if(h.mcheck===null || h.mcheck===undefined) delete S.mcheck[h.key]; else S.mcheck[h.key]=h.mcheck; }
   S.todayCount=h.todayCount; S.lastDay=h.lastDay;
   s.queue.length=h.qlen;
   const id=s.queue[h.pos];
@@ -464,7 +495,7 @@ function finish(){
   renderLedger();
   if(!answered){ renderHome(); return; }
   const missed=Object.keys(s.results).filter(k=>!s.results[k]).map(Number);
-  renderHome({n:answered, ok:answered-missed.length, missed});
+  renderHome({n:answered, ok:answered-missed.length, missed, mode:s.mode});
 }
 
 /* ---------- quiz: home ---------- */
